@@ -89,7 +89,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose }) => {
       }
 
       const userDoc = snap.docs[0];
-      await updateDoc(doc(db, 'users', userDoc.id), { role: staffRole });
+      await setDoc(doc(db, 'users', userDoc.id), { role: staffRole }, { merge: true });
       setStaffMsg(`Cargo "${staffRole}" atribuído com sucesso a ${staffEmail}!`);
       setStaffEmail('');
     } catch (err: any) {

@@ -8,9 +8,10 @@ import {
   onAuthStateChanged,
   updateProfile
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, getDocs, collection, serverTimestamp, query, limit } from 'firebase/firestore';
+import { doc, getDoc, setDoc, getDocs, collection, serverTimestamp, query, limit, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
 import { UserProfile, UserRole, Permission } from '../types';
+import { sanitizeData } from '../utils/sanitize';
 
 interface AuthContextType {
   currentUser: FirebaseUser | null;
@@ -33,17 +34,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let unsubscribeProfile: (() => void) | null = null;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+      if (unsubscribeProfile) {
+        unsubscribeProfile();
+        unsubscribeProfile = null;
+      }
+
       if (user) {
         try {
           const userRef = doc(db, 'users', user.uid);
           const userSnap = await getDoc(userRef);
 
-          if (userSnap.exists()) {
-            setUserProfile(userSnap.data() as UserProfile);
-          } else {
-            // Check if any users exist in the system to determine if this is the first user (OWNER)
+          if (!userSnap.exists()) {
             const usersQuery = query(collection(db, 'users'), limit(1));
             const usersSnap = await getDocs(usersQuery);
             const isFirstUser = usersSnap.empty;
@@ -57,9 +62,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               createdAt: serverTimestamp()
             };
 
-            await setDoc(userRef, profileData);
-            setUserProfile(profileData);
+            await setDoc(userRef, sanitizeData(profileData));
           }
+
+          // Real-time listener for user profile so role changes reflect instantly
+          unsubscribeProfile = onSnapshot(userRef, (docSnap) => {
+            if (docSnap.exists()) {
+              setUserProfile(docSnap.data() as UserProfile);
+            }
+          });
         } catch (err) {
           console.error('Error fetching/creating user profile:', err);
         }
@@ -69,7 +80,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribeAuth();
+      if (unsubscribeProfile) unsubscribeProfile();
+    };
   }, []);
 
   const signIn = async (email: string, pass: string) => {
@@ -81,7 +95,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (credential.user) {
       await updateProfile(credential.user, { displayName: name });
       
-      // Check if any users exist
       const usersQuery = query(collection(db, 'users'), limit(1));
       const usersSnap = await getDocs(usersQuery);
       const isFirstUser = usersSnap.empty;
@@ -95,7 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createdAt: serverTimestamp()
       };
 
-      await setDoc(doc(db, 'users', credential.user.uid), profileData);
+      await setDoc(doc(db, 'users', credential.user.uid), sanitizeData(profileData), { merge: true });
       setUserProfile(profileData);
     }
   };
@@ -117,7 +130,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (userProfile.role === 'OWNER') return true;
     if (userProfile.customPermissions?.includes(permission)) return true;
 
-    // Default role permissions matrix
     switch (userProfile.role) {
       case 'GERENTE':
         return [

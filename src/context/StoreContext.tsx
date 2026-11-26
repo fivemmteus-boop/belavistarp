@@ -16,6 +16,7 @@ import {
 import { db } from '../services/firebase';
 import { Product, Category, Order, StoreSettings, CartItem, AuditLog, OrderStatus } from '../types';
 import { useAuth } from './AuthContext';
+import { sanitizeData } from '../utils/sanitize';
 
 interface StoreContextType {
   settings: StoreSettings;
@@ -45,7 +46,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   storeName: 'BELA VISTA RP STORE',
   logoUrl: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=200&auto=format&fit=crop&q=80',
   bannerUrl: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=1600&auto=format&fit=crop&q=80',
-  primaryColor: '#dc2626', // red-600
+  primaryColor: '#dc2626',
   discordUrl: 'https://discord.gg/belavistarp',
   whatsapp: '+55 (11) 99999-9999',
   pixKey: 'financeiro@belavistarp.com.br',
@@ -58,7 +59,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
 const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-vip', name: 'VIPs Exclusivos', slug: 'vips', icon: 'Crown', order: 1 },
   { id: 'cat-cars', name: 'Veículos Importados', slug: 'veiculos', icon: 'Car', order: 2 },
-  { id: 'cat-money', name: 'Dinheiro Virtual (Dinheiro Sujo/Limpo)', slug: 'dinheiro', icon: 'DollarSign', order: 3 },
+  { id: 'cat-money', name: 'Dinheiro Virtual', slug: 'dinheiro', icon: 'DollarSign', order: 3 },
   { id: 'cat-perks', name: 'Benefícios & Facilidades', slug: 'beneficios', icon: 'Shield', order: 4 },
   { id: 'cat-houses', name: 'Imóveis & Mansões', slug: 'casas', icon: 'Home', order: 5 },
   { id: 'cat-packs', name: 'Pacotes Especiais', slug: 'pacotes', icon: 'Package', order: 6 }
@@ -96,16 +97,6 @@ const DEFAULT_PRODUCTS: Partial<Product>[] = [
     stock: 50
   },
   {
-    name: 'Pegassi Zentorno Custom',
-    description: 'Lenda das ruas de Los Santos. Blindagem reforçada, motor remapeado e aerodinâmica agressiva.',
-    price: 69.90,
-    image: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
-    categoryId: 'cat-cars',
-    featured: false,
-    active: true,
-    stock: 30
-  },
-  {
     name: '$2.000.000 (Dois Milhões na Conta)',
     description: 'Injeção imediata de capital limpo no banco da sua character para comprar empresas, mansões e armamentos pesados.',
     price: 49.90,
@@ -114,16 +105,6 @@ const DEFAULT_PRODUCTS: Partial<Product>[] = [
     featured: true,
     active: true,
     stock: 999
-  },
-  {
-    name: 'Kit Organização / Gangue',
-    description: 'Pacote completo para facção: Armazém VIP, 3 furgões blindados, rádio criptografado e suporte prioritário.',
-    price: 199.90,
-    image: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=600&auto=format&fit=crop&q=80',
-    categoryId: 'cat-packs',
-    featured: true,
-    active: true,
-    stock: 10
   }
 ];
 
@@ -139,39 +120,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loadingStore, setLoadingStore] = useState<boolean>(true);
 
-  // Initialize store seed data if empty
   useEffect(() => {
     const initializeStoreData = async () => {
       try {
-        // Check settings
         const settingsRef = doc(db, 'storeSettings', 'config');
         const settingsSnap = await getDoc(settingsRef);
         
-        if (!settingsSnap || !settingsSnap.exists()) {
-          await setDoc(settingsRef, DEFAULT_SETTINGS);
+        if (!settingsSnap.exists()) {
+          await setDoc(settingsRef, sanitizeData(DEFAULT_SETTINGS));
         } else {
           setSettings(settingsSnap.data() as StoreSettings);
         }
 
-        // Check categories
         const catSnap = await getDocs(collection(db, 'categories'));
         if (catSnap.empty) {
           for (const cat of DEFAULT_CATEGORIES) {
-            await setDoc(doc(db, 'categories', cat.id), cat);
+            await setDoc(doc(db, 'categories', cat.id), sanitizeData(cat));
           }
         }
 
-        // Check products
         const prodSnap = await getDocs(collection(db, 'products'));
         if (prodSnap.empty) {
           for (let i = 0; i < DEFAULT_PRODUCTS.length; i++) {
             const p = DEFAULT_PRODUCTS[i];
             const pId = `prod-${i + 1}`;
-            await setDoc(doc(db, 'products', pId), {
+            await setDoc(doc(db, 'products', pId), sanitizeData({
               ...p,
               id: pId,
               createdAt: serverTimestamp()
-            });
+            }));
           }
         }
       } catch (err) {
@@ -182,7 +159,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     initializeStoreData();
   }, []);
 
-  // Real-time listeners
   useEffect(() => {
     const unsubSettings = onSnapshot(doc(db, 'storeSettings', 'config'), (docSnap) => {
       if (docSnap.exists()) {
@@ -226,12 +202,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logAction = async (action: string, details: string) => {
     try {
-      await addDoc(collection(db, 'auditLogs'), {
+      await addDoc(collection(db, 'auditLogs'), sanitizeData({
         userEmail: currentUser?.email || userProfile?.email || 'Sistema',
         action,
         details,
         createdAt: serverTimestamp()
-      });
+      }));
     } catch (err) {
       console.error('Error recording audit log:', err);
     }
@@ -279,29 +255,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const createOrder = async (characterName: string, playerId: string, paymentProofUrl?: string): Promise<string> => {
     if (!currentUser || !userProfile) throw new Error('Usuário não autenticado.');
     if (cart.length === 0) throw new Error('Carrinho vazio.');
+    if (!characterName.trim()) throw new Error('Nome do personagem obrigatório.');
+    if (!playerId.trim()) throw new Error('ID do jogador obrigatório.');
 
     const orderRef = doc(collection(db, 'orders'));
-    const orderData: Order = {
+    const orderData = {
       id: orderRef.id,
       userId: currentUser.uid,
       userEmail: userProfile.email,
-      characterName,
-      playerId,
+      characterName: characterName.trim(),
+      playerId: playerId.trim(),
       items: cart.map(i => ({
         productId: i.product.id,
         productName: i.product.name,
         price: i.product.price + (i.selectedOption?.priceModifier || 0),
         quantity: i.quantity,
-        selectedOption: i.selectedOption?.name
+        selectedOption: i.selectedOption?.name || null
       })),
       total: cartTotal,
       status: 'AGUARDANDO PAGAMENTO',
-      paymentProofUrl: paymentProofUrl || '',
+      paymentProofUrl: paymentProofUrl || null,
+      deliveryNotes: null,
+      updatedBy: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };
 
-    await setDoc(orderRef, orderData);
+    await setDoc(orderRef, sanitizeData(orderData));
     await logAction('CRIAR_PEDIDO', `Pedido #${orderRef.id.slice(0, 6)} criado por ${userProfile.email} (Personagem: ${characterName}, ID: ${playerId})`);
     clearCart();
     return orderRef.id;
@@ -309,33 +289,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus, deliveryNotes?: string) => {
     const orderRef = doc(db, 'orders', orderId);
-    const updatePayload: any = {
+    const updatePayload = {
       status,
+      deliveryNotes: deliveryNotes !== undefined ? deliveryNotes : null,
       updatedAt: serverTimestamp(),
       updatedBy: userProfile?.email || 'Admin'
     };
-    if (deliveryNotes !== undefined) {
-      updatePayload.deliveryNotes = deliveryNotes;
-    }
-    await updateDoc(orderRef, updatePayload);
+    await updateDoc(orderRef, sanitizeData(updatePayload));
     await logAction('ATUALIZAR_PEDIDO', `Status do pedido #${orderId.slice(0, 6)} alterado para "${status}" por ${userProfile?.email}`);
   };
 
   const saveProduct = async (productData: Partial<Product>, productId?: string) => {
     if (productId) {
-      await updateDoc(doc(db, 'products', productId), {
+      await updateDoc(doc(db, 'products', productId), sanitizeData({
         ...productData,
         updatedAt: serverTimestamp()
-      });
+      }));
       await logAction('EDITAR_PRODUTO', `Produto "${productData.name}" atualizado.`);
     } else {
       const newRef = doc(collection(db, 'products'));
-      await setDoc(newRef, {
+      await setDoc(newRef, sanitizeData({
         ...productData,
         id: newRef.id,
         active: productData.active ?? true,
         createdAt: serverTimestamp()
-      });
+      }));
       await logAction('CRIAR_PRODUTO', `Produto "${productData.name}" criado.`);
     }
   };
@@ -347,13 +325,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveCategory = async (categoryData: Partial<Category>, categoryId?: string) => {
     if (categoryId) {
-      await updateDoc(doc(db, 'categories', categoryId), categoryData);
+      await updateDoc(doc(db, 'categories', categoryId), sanitizeData(categoryData));
     } else {
       const newRef = doc(collection(db, 'categories'));
-      await setDoc(newRef, {
+      await setDoc(newRef, sanitizeData({
         ...categoryData,
         id: newRef.id
-      });
+      }));
     }
   };
 
@@ -363,7 +341,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateStoreSettings = async (newSettings: Partial<StoreSettings>) => {
     const settingsRef = doc(db, 'storeSettings', 'config');
-    await updateDoc(settingsRef, newSettings);
+    await updateDoc(settingsRef, sanitizeData(newSettings));
     await logAction('ATUALIZAR_CONFIG', `Configurações da loja atualizadas por ${userProfile?.email}`);
   };
 
