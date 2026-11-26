@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isOwner() {
+      return isAuthenticated() && 
+        resource.data.keys().hasAll(['role']) && 
+        getUserData().role == 'OWNER';
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        resource != null &&
+        resource.data.keys().hasAll(['role']) && 
+        (getUserData().role == 'OWNER' || getUserData().role == 'GERENTE' || getUserData().role == 'ATENDENTE' || getUserData().role == 'FINANCEIRO' || getUserData().role == 'MODERADOR');
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.auth.uid == userId;
+      allow update: if isAuthenticated() && (request.auth.uid == userId || getUserData().role == 'OWNER');
+      allow delete: if isAuthenticated() && getUserData().role == 'OWNER';
+    }
+
+    // Products collection
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Categories collection
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Orders collection
+    match /orders/{orderId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated();
+      allow delete: if isAuthenticated();
+    }
+
+    // StoreSettings collection
+    match /storeSettings/{settingId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // AuditLogs collection
+    match /auditLogs/{logId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+  }
+}

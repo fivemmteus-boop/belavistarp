@@ -1,0 +1,89 @@
+{
+  "entities": {
+    "User": {
+      "fields": {
+        "uid": { "type": "string", "required": true },
+        "email": { "type": "string", "required": true },
+        "displayName": { "type": "string", "required": true },
+        "role": { "type": "string", "required": true },
+        "customPermissions": { "type": "array", "required": false },
+        "createdAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "Product": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true, "maxLength": 120 },
+        "description": { "type": "string", "required": true, "maxLength": 1000 },
+        "price": { "type": "number", "required": true },
+        "image": { "type": "string", "required": true },
+        "categoryId": { "type": "string", "required": true },
+        "featured": { "type": "boolean", "required": false },
+        "active": { "type": "boolean", "required": true },
+        "stock": { "type": "number", "required": false },
+        "options": { "type": "array", "required": false },
+        "createdAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "Category": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true, "maxLength": 50 },
+        "slug": { "type": "string", "required": true },
+        "icon": { "type": "string", "required": false },
+        "order": { "type": "number", "required": false }
+      }
+    },
+    "Order": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "userId": { "type": "string", "required": true },
+        "userEmail": { "type": "string", "required": true },
+        "characterName": { "type": "string", "required": true, "maxLength": 60 },
+        "playerId": { "type": "string", "required": true, "maxLength": 20 },
+        "items": { "type": "array", "required": true },
+        "total": { "type": "number", "required": true },
+        "status": { "type": "string", "required": true },
+        "paymentProofUrl": { "type": "string", "required": false },
+        "deliveryNotes": { "type": "string", "required": false },
+        "updatedBy": { "type": "string", "required": false },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "StoreSettings": {
+      "fields": {
+        "storeName": { "type": "string", "required": true },
+        "logoUrl": { "type": "string", "required": false },
+        "bannerUrl": { "type": "string", "required": false },
+        "primaryColor": { "type": "string", "required": false },
+        "discordUrl": { "type": "string", "required": false },
+        "whatsapp": { "type": "string", "required": false },
+        "pixKey": { "type": "string", "required": false },
+        "pixBeneficiary": { "type": "string", "required": false },
+        "terms": { "type": "string", "required": false },
+        "deliveryRules": { "type": "string", "required": false },
+        "announcement": { "type": "string", "required": false }
+      }
+    },
+    "AuditLog": {
+      "fields": {
+        "id": { "type": "string", "required": true },
+        "userEmail": { "type": "string", "required": true },
+        "action": { "type": "string", "required": true },
+        "details": { "type": "string", "required": true },
+        "createdAt": { "type": "timestamp", "required": true }
+      }
+    }
+  },
+  "firestore": {
+    "paths": {
+      "users/{userId}": { "read": "true", "write": "request.auth != null" },
+      "products/{productId}": { "read": "true", "write": "request.auth != null" },
+      "categories/{categoryId}": { "read": "true", "write": "request.auth != null" },
+      "orders/{orderId}": { "read": "request.auth != null", "write": "request.auth != null" },
+      "storeSettings/{settingId}": { "read": "true", "write": "request.auth != null" },
+      "auditLogs/{logId}": { "read": "request.auth != null", "write": "request.auth != null" }
+    }
+  }
+}

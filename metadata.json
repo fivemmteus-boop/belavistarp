@@ -1,0 +1,6 @@
+{
+  "name": "BELA VISTA RP STORE",
+  "description": "Loja oficial do servidor de GTA RP Bela Vista. Adquira VIPs, veículos exclusivos, dinheiro virtual e pacotes especiais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
